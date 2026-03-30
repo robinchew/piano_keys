@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/png"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 
@@ -37,7 +38,7 @@ func main() {
 
 	// 1. Generate the SVG File
 	svgFilename := "piano.svg"
-	err := generateSVG(svgFilename, totalWidth, totalHeight, []int{})
+	err := generateSVG(svgFilename, totalWidth, totalHeight, []int{1, 2})
 	if err != nil {
 		fmt.Println("Error generating SVG:", err)
 		return
@@ -76,11 +77,18 @@ func generateSVG(filename string, w, h int, pressed[]int) error {
 		Keys = append(Keys, Key{Fill: "white", Stroke: "black", StrokeWidth: 1, X: x, Y: 0, H: h, W: whiteKeyWidth})
 		if pattern[i%7] {
 			x := (i+1)*whiteKeyWidth - (blackKeyWidth / 2)
-			Keys = append(Keys, Key{Fill: "black", Stroke: "", StrokeWidth: 0, X: x, Y: 0, H: blackKeyHeight, W: whiteKeyWidth / 2})
+			Keys = append(Keys, Key{Fill: "black", Stroke: "black", StrokeWidth: 0, X: x, Y: 0, H: blackKeyHeight, W: blackKeyWidth})
+		}
+	}
+	for i := range Keys {
+		// Colour pressed key red
+		if slices.Contains(pressed, i) {
+			Keys[i].Fill = "red"
 		}
 	}
 	sort.Slice(Keys, func(i, j int) bool {
-		return Keys[i].H > Keys[j].H
+		// Sort so that black key nodes are rendered after white key nodes
+		return Keys[i].StrokeWidth > Keys[j].StrokeWidth
 	})
 	for _, Key := range Keys {
 		var strokeWidth string
