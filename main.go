@@ -44,30 +44,7 @@ type Key struct {
 	W int
 }
 
-func main() {
-	http.HandleFunc("/", handler)
-
-	fmt.Printf("Server starting at %s://%s:%d\n", http_protocol, hostname, http_port)
-	err := http.ListenAndServe(fmt.Sprintf(":%d", http_port), nil)
-	if err != nil {
-		fmt.Println("Error starting server:", err)
-	}
-}
-
-func handler(w http.ResponseWriter, r *http.Request) {
-	totalWidth := numWhiteKeys * whiteKeyWidth
-	totalHeight := whiteKeyHeight
-
-	params := r.URL.Query()
-	keys_str := params.Get("keys")
-
-	// keys = strings.Split(keys_str)
-	var keys []int
-	json_err := json.Unmarshal([]byte(keys_str), &keys)
-
-	if json_err != nil {
-	}
-
+func keys_page(totalWidth int, totalHeight int, keys []int, w http.ResponseWriter, r *http.Request) {
 	// Set header to HTML
 	w.Header().Set("Content-Type", "text/html")
 
@@ -99,9 +76,39 @@ func handler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	fmt.Fprint(w, `
-    </div>
-</body>
-</html>`)
+    			</div>
+			</body>
+		</html>`)
+}
+
+func main() {
+	http.HandleFunc("/", wrap_image_handler(keys_page))
+	// http.HandleFunc("/image", wrap_image_handler())
+
+	fmt.Printf("Server starting at %s://%s:%d\n", http_protocol, hostname, http_port)
+	err := http.ListenAndServe(fmt.Sprintf(":%d", http_port), nil)
+	if err != nil {
+		fmt.Println("Error starting server:", err)
+	}
+}
+
+func wrap_image_handler(f func (int, int, []int, http.ResponseWriter, *http.Request)) func(http.ResponseWriter, *http.Request) {
+	totalWidth := numWhiteKeys * whiteKeyWidth
+	totalHeight := whiteKeyHeight
+
+	return func(w http.ResponseWriter, r *http.Request) {	
+		params := r.URL.Query()
+		keys_str := params.Get("keys")
+
+		// keys = strings.Split(keys_str)
+		var keys []int
+		json_err := json.Unmarshal([]byte(keys_str), &keys)
+
+		if json_err != nil {
+		}
+
+		f(totalWidth, totalHeight, keys, w, r)
+	}
 }
 
 // writeSVG writes the SVG XML data to the provided io.Writer
