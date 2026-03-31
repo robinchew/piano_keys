@@ -48,12 +48,20 @@ func keys_page(totalWidth int, totalHeight int, keys []int, w http.ResponseWrite
 	// Set header to HTML
 	w.Header().Set("Content-Type", "text/html")
 
+	keys_qs_b, err := json.Marshal(keys)
+
+	var keys_qs string
+	
+	if err != nil {
+	}
+	keys_qs = string(keys_qs_b)
+
 	// Write basic HTML wrapper
 	fmt.Fprintf(w, `<!DOCTYPE html>
 <html>
 <head>
     <title>Piano SVG</title>
-    <meta property="og:image" content="%s://%s:%d/keys.png" />
+    <meta property="og:image" content="%s://%s:%d/image.png?keys=%s" />
 	<!--meta property="og:image:secure_url" content="https://www.example.com/image.jpg" /-->
 	<meta property="og:image:width" content="%d" />
 	<meta property="og:image:height" content="%d" />
@@ -65,9 +73,10 @@ func keys_page(totalWidth int, totalHeight int, keys []int, w http.ResponseWrite
 </head>
 <body>
     <div class="container">
-        <h1>Piano Layout</h1>`, http_protocol, hostname, http_port, totalWidth, totalHeight)
+        <h1>Piano Layout</h1>`, http_protocol, hostname, http_port, keys_qs, totalWidth, totalHeight)
 
 	// Generate SVG directly into the HTTP response writer
+
 	svg_content := writeSVG(totalWidth, totalHeight, keys)
 
 	fmt.Fprintln(w, svg_content)
@@ -147,7 +156,7 @@ func keys_image(totalWidth int, totalHeight int, keys []int, w http.ResponseWrit
 
 func main() {
 	http.HandleFunc("/", wrap_image_handler(keys_page))
-	http.HandleFunc("/image", wrap_image_handler(keys_image))
+	http.HandleFunc("/image.png", wrap_image_handler(keys_image))
 
 	fmt.Printf("Server starting at %s://%s:%d\n", http_protocol, hostname, http_port)
 	err := http.ListenAndServe(fmt.Sprintf(":%d", http_port), nil)
@@ -168,10 +177,11 @@ func wrap_image_handler(f func (int, int, []int, http.ResponseWriter, *http.Requ
 		var keys []int
 		json_err := json.Unmarshal([]byte(keys_str), &keys)
 
-		if json_err != nil {
+		if json_err == nil {
+			f(totalWidth, totalHeight, keys, w, r)
+		} else {
+			f(totalWidth, totalHeight, []int{}, w, r)
 		}
-
-		f(totalWidth, totalHeight, keys, w, r)
 	}
 }
 
