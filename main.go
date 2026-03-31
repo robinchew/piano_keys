@@ -5,14 +5,14 @@ import (
 	"fmt"
 	"image"
 	"image/png"
-	"io"
+	//"io"
 	"net/http"
 	//"net/url"
 	"os"
 	"slices"
 	"sort"
 	"strconv"
-	//"strings"
+	"strings"
 
 	"github.com/srwiley/oksvg"
 	"github.com/srwiley/rasterx"
@@ -68,12 +68,9 @@ func keys_page(totalWidth int, totalHeight int, keys []int, w http.ResponseWrite
         <h1>Piano Layout</h1>`, http_protocol, hostname, http_port, totalWidth, totalHeight)
 
 	// Generate SVG directly into the HTTP response writer
-	err := writeSVG(w, totalWidth, totalHeight, keys)
+	svg_content := writeSVG(totalWidth, totalHeight, keys)
 
-	if err != nil {
-		http.Error(w, "Error generating SVG", http.StatusInternalServerError)
-		return
-	}
+	fmt.Fprintln(w, svg_content)
 
 	fmt.Fprint(w, `
     			</div>
@@ -81,9 +78,76 @@ func keys_page(totalWidth int, totalHeight int, keys []int, w http.ResponseWrite
 		</html>`)
 }
 
+func svgHandler(w http.ResponseWriter, r *http.Request) {
+	// 1. Your SVG data
+	svgData := `
+	<svg height="100" width="100">
+	  <circle cx="50" cy="50" r="40" stroke="black" stroke-width="3" fill="blue" />
+	  <text x="30" y="55" fill="white">Go</text>
+	</svg>`
+
+	// 2. Parse SVG from string memory
+	icon, err := oksvg.ReadIconStream(strings.NewReader(svgData))
+	if err != nil {
+		http.Error(w, "Failed to parse SVG", http.StatusInternalServerError)
+		return
+	}
+
+	// 3. Setup canvas size
+	width, height := int(icon.ViewBox.W), int(icon.ViewBox.H)
+	icon.SetTarget(0, 0, float64(width), float64(height))
+	rgba := image.NewRGBA(image.Rect(0, 0, width, height))
+
+	// 4. Rasterize (Draw) the SVG into the RGBA image
+	dasher := rasterx.NewDasher(width, height, rasterx.NewScannerGV(width, height, rgba, rgba.Bounds()))
+	icon.Draw(dasher, 1.0)
+
+	// 5. Set HTTP Headers
+	// This tells the browser to treat the data as a PNG image
+	w.Header().Set("Content-Type", "image/png")
+
+	// 6. Encode and Write directly to the ResponseWriter
+	// Instead of os.Create, we pass 'w' (the HTTP stream)
+	err = png.Encode(w, rgba)
+	if err != nil {
+		http.Error(w, "Failed to encode PNG", http.StatusInternalServerError)
+		return
+	}
+}
+
+func keys_image(totalWidth int, totalHeight int, keys []int, w http.ResponseWriter, r *http.Request) {
+	svgData :=  writeSVG(totalWidth, totalHeight, keys)
+	icon, err := oksvg.ReadIconStream(strings.NewReader(svgData))
+	if err != nil {
+		http.Error(w, "Failed to parse SVG", http.StatusInternalServerError)
+		return
+	}
+
+	// 3. Setup canvas size
+	width, height := int(icon.ViewBox.W), int(icon.ViewBox.H)
+	icon.SetTarget(0, 0, float64(width), float64(height))
+	rgba := image.NewRGBA(image.Rect(0, 0, width, height))
+
+	// 4. Rasterize (Draw) the SVG into the RGBA image
+	dasher := rasterx.NewDasher(width, height, rasterx.NewScannerGV(width, height, rgba, rgba.Bounds()))
+	icon.Draw(dasher, 1.0)
+
+	// 5. Set HTTP Headers
+	// This tells the browser to treat the data as a PNG image
+	w.Header().Set("Content-Type", "image/png")
+
+	// 6. Encode and Write directly to the ResponseWriter
+	// Instead of os.Create, we pass 'w' (the HTTP stream)
+	err = png.Encode(w, rgba)
+	if err != nil {
+		http.Error(w, "Failed to encode PNG", http.StatusInternalServerError)
+		return
+	}
+}
+
 func main() {
 	http.HandleFunc("/", wrap_image_handler(keys_page))
-	// http.HandleFunc("/image", wrap_image_handler())
+	http.HandleFunc("/image", wrap_image_handler(keys_image))
 
 	fmt.Printf("Server starting at %s://%s:%d\n", http_protocol, hostname, http_port)
 	err := http.ListenAndServe(fmt.Sprintf(":%d", http_port), nil)
@@ -112,10 +176,10 @@ func wrap_image_handler(f func (int, int, []int, http.ResponseWriter, *http.Requ
 }
 
 // writeSVG writes the SVG XML data to the provided io.Writer
-func writeSVG(w io.Writer, width, height int, pressed []int) error {
+func writeSVG(width, height int, pressed []int) string {
 	// Write SVG header
-	fmt.Fprintf(w, `<svg viewBox="0 0 %d %d" width="%d" height="%d" xmlns="http://www.w3.org/2000/svg">`+"\n", width, height, width, height)
-	fmt.Fprintln(w, `  <rect width="100%" height="100%" fill="white"/>`)
+	svg_content := fmt.Sprintf(`<svg viewBox="0 0 %d %d" width="%d" height="%d" xmlns="http://www.w3.org/2000/svg">`+"\n", width, height, width, height)
+	svg_content += `  <rect width="100%" height="100%" fill="white"/>`
 
 	pattern := []bool{true, true, false, true, true, true, false}
 	keys := []Key{}
@@ -144,12 +208,12 @@ func writeSVG(w io.Writer, width, height int, pressed []int) error {
 
 	// Render keys
 	for _, k := range keys {
-		fmt.Fprintf(w, `  <rect x="%d" y="%d" width="%d" height="%d" fill="%s" stroke="%s" stroke-width="1"/>`+"\n",
+		svg_content += fmt.Sprintf(`<rect x="%d" y="%d" width="%d" height="%d" fill="%s" stroke="%s" stroke-width="1"/>`+"\n",
 			k.X, k.Y, k.W, k.H, k.Fill, k.Stroke)
 	}
 
-	fmt.Fprintln(w, `</svg>`)
-	return nil
+	svg_content += `</svg>`
+	return svg_content
 }
 
 func main2() {
