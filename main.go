@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io"
+	"net/http"
 	"os"
 	"slices"
 	"sort"
@@ -20,6 +22,9 @@ const (
 	blackKeyHeight = 120
 	octaves        = 2
 	numWhiteKeys   = octaves * 7
+	http_protocol = "http"
+	hostname = "localhost"
+	http_port = 8080
 )
 
 type Key struct {
@@ -33,6 +38,96 @@ type Key struct {
 }
 
 func main() {
+	http.HandleFunc("/", handler)
+
+	fmt.Printf("Server starting at %s://%s:%d\n", http_protocol, hostname, http_port)
+	err := http.ListenAndServe(fmt.Sprintf(":%d", http_port), nil)
+	if err != nil {
+		fmt.Println("Error starting server:", err)
+	}
+}
+
+func handler(w http.ResponseWriter, r *http.Request) {
+	totalWidth := numWhiteKeys * whiteKeyWidth
+	totalHeight := whiteKeyHeight
+
+	// Set header to HTML
+	w.Header().Set("Content-Type", "text/html")
+
+	// Write basic HTML wrapper
+	fmt.Fprintf(w, `<!DOCTYPE html>
+<html>
+<head>
+    <title>Piano SVG</title>
+    <meta property="og:image" content="%s://%s:%d/keys.png" />
+	<!--meta property="og:image:secure_url" content="https://www.example.com/image.jpg" /-->
+	<meta property="og:image:width" content="%d" />
+	<meta property="og:image:height" content="%d" />
+	<meta property="og:image:alt" content="Description of the image for accessibility" />
+    <style>
+        body { font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; background: #f0f0f0; }
+        .container { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Piano Layout</h1>`, http_protocol, hostname, http_port, totalWidth, totalHeight)
+
+	// Generate SVG directly into the HTTP response writer
+	err := writeSVG(w, totalWidth, totalHeight, []int{1, 2, 8, 10})
+	if err != nil {
+		http.Error(w, "Error generating SVG", http.StatusInternalServerError)
+		return
+	}
+
+	fmt.Fprint(w, `
+    </div>
+</body>
+</html>`)
+}
+
+// writeSVG writes the SVG XML data to the provided io.Writer
+func writeSVG(w io.Writer, width, height int, pressed []int) error {
+	// Write SVG header
+	fmt.Fprintf(w, `<svg viewBox="0 0 %d %d" width="%d" height="%d" xmlns="http://www.w3.org/2000/svg">`+"\n", width, height, width, height)
+	fmt.Fprintln(w, `  <rect width="100%" height="100%" fill="white"/>`)
+
+	pattern := []bool{true, true, false, true, true, true, false}
+	keys := []Key{}
+
+	// Calculate positions
+	for i := 0; i < numWhiteKeys; i++ {
+		x := i * whiteKeyWidth
+		keys = append(keys, Key{Fill: "white", Stroke: "black", StrokeWidth: 1, X: x, Y: 0, H: height, W: whiteKeyWidth})
+		if pattern[i%7] {
+			bx := (i+1)*whiteKeyWidth - (blackKeyWidth / 2)
+			keys = append(keys, Key{Fill: "black", Stroke: "black", StrokeWidth: 0, X: bx, Y: 0, H: blackKeyHeight, W: blackKeyWidth})
+		}
+	}
+
+	// Apply colors to pressed keys
+	for i := range keys {
+		if slices.Contains(pressed, i) {
+			keys[i].Fill = "red"
+		}
+	}
+
+	// Sort so black keys (StrokeWidth 0) are drawn last (on top)
+	sort.Slice(keys, func(i, j int) bool {
+		return keys[i].StrokeWidth > keys[j].StrokeWidth
+	})
+
+	// Render keys
+	for _, k := range keys {
+		fmt.Fprintf(w, `  <rect x="%d" y="%d" width="%d" height="%d" fill="%s" stroke="%s" stroke-width="1"/>`+"\n",
+			k.X, k.Y, k.W, k.H, k.Fill, k.Stroke)
+	}
+
+	fmt.Fprintln(w, `</svg>`)
+	return nil
+}
+
+func main2() {
 	totalWidth := numWhiteKeys * whiteKeyWidth
 	totalHeight := whiteKeyHeight
 
