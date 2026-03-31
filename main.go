@@ -1,19 +1,26 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/png"
 	"io"
 	"net/http"
+	//"net/url"
 	"os"
 	"slices"
 	"sort"
 	"strconv"
+	//"strings"
 
 	"github.com/srwiley/oksvg"
 	"github.com/srwiley/rasterx"
 )
+
+type QueryStrMap struct {
+	Keys string  `json:"keys"`
+}
 
 const (
 	whiteKeyWidth  = 40
@@ -51,6 +58,16 @@ func handler(w http.ResponseWriter, r *http.Request) {
 	totalWidth := numWhiteKeys * whiteKeyWidth
 	totalHeight := whiteKeyHeight
 
+	params := r.URL.Query()
+	keys_str := params.Get("keys")
+
+	// keys = strings.Split(keys_str)
+	var keys []int
+	json_err := json.Unmarshal([]byte(keys_str), &keys)
+
+	if json_err != nil {
+	}
+
 	// Set header to HTML
 	w.Header().Set("Content-Type", "text/html")
 
@@ -74,7 +91,8 @@ func handler(w http.ResponseWriter, r *http.Request) {
         <h1>Piano Layout</h1>`, http_protocol, hostname, http_port, totalWidth, totalHeight)
 
 	// Generate SVG directly into the HTTP response writer
-	err := writeSVG(w, totalWidth, totalHeight, []int{1, 2, 8, 10})
+	err := writeSVG(w, totalWidth, totalHeight, keys)
+
 	if err != nil {
 		http.Error(w, "Error generating SVG", http.StatusInternalServerError)
 		return
